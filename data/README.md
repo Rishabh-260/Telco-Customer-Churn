@@ -1,8 +1,7 @@
-# Dataset setup
+# Input data
 
-Download `Telco-Customer-Churn.csv` from [Kaggle](https://www.kaggle.com/datasets/blastchar/telco-customer-churn) or the [IBM public copy](https://github.com/IBM/telco-customer-churn-on-icp4d/blob/master/data/Telco-Customer-Churn.csv) and save it as `data/raw/Telco-Customer-Churn.csv`.
+Save the [IBM CSV](https://raw.githubusercontent.com/IBM/telco-customer-churn-on-icp4d/master/data/Telco-Customer-Churn.csv) at `data/raw/Telco-Customer-Churn.csv` or supply a different path with `--input`. Git ignores files under `data/raw/`.
 
-Expected shape: 7,043 customer rows and 21 columns, including `customerID` and `Churn`. The raw file is ignored by Git.
+The [loader](../src/telco_churn/data.py) expects the 21 original columns. It trims customer IDs and churn labels, rejects duplicate or empty IDs and requires `Yes` or `No` for churn. Numeric values must be finite and non-negative. Tenure uses whole months and `SeniorCitizen` uses 0 or 1.
 
-`TotalCharges` is published as text and can contain blank strings for customers whose tenure is zero. The cleaning step coerces it to numeric and fills those blanks with 0, preserving all 7,043 rows. Customer IDs are checked for uniqueness.
-
+A blank `TotalCharges` for a customer with zero tenure becomes zero. This preserves all 7,043 sample rows. Invalid charge values raise an error.

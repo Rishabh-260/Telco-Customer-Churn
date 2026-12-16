@@ -1,43 +1,29 @@
--- Overall churn rate
+-- Overall observed churn
 SELECT COUNT(*) AS customers,
        COUNT(*) FILTER (WHERE "Churn" = 'Yes') AS churned,
-       ROUND(100.0 * COUNT(*) FILTER (WHERE "Churn" = 'Yes') / NULLIF(COUNT(*), 0), 2) AS churn_rate_pct
+       ROUND(100 * AVG(("Churn" = 'Yes')::int), 2) AS churn_rate_pct
 FROM telco.customers;
 
--- Contract churn rates
-SELECT "Contract", COUNT(*) AS customers,
+-- Match the five dimensions in segment_churn.csv
+SELECT dimension, segment, COUNT(*) AS customers,
        COUNT(*) FILTER (WHERE "Churn" = 'Yes') AS churned,
-       ROUND(100.0 * COUNT(*) FILTER (WHERE "Churn" = 'Yes') / NULLIF(COUNT(*), 0), 2) AS churn_rate_pct
+       ROUND(100 * AVG(("Churn" = 'Yes')::int), 2) AS churn_rate_pct
 FROM telco.customers
-GROUP BY "Contract"
-ORDER BY churn_rate_pct DESC;
+CROSS JOIN LATERAL (VALUES
+    ('Contract', "Contract"),
+    ('PaymentMethod', "PaymentMethod"),
+    ('InternetService', "InternetService"),
+    ('OnlineSecurity', "OnlineSecurity"),
+    ('TechSupport', "TechSupport")
+) AS segments(dimension, segment)
+GROUP BY dimension, segment
+ORDER BY dimension, churn_rate_pct DESC;
 
--- Payment method churn rates
-SELECT "PaymentMethod", COUNT(*) AS customers,
-       COUNT(*) FILTER (WHERE "Churn" = 'Yes') AS churned,
-       ROUND(100.0 * COUNT(*) FILTER (WHERE "Churn" = 'Yes') / NULLIF(COUNT(*), 0), 2) AS churn_rate_pct
-FROM telco.customers
-GROUP BY "PaymentMethod"
-ORDER BY churn_rate_pct DESC;
-
--- Subscription churn rates
-SELECT "InternetService", "OnlineSecurity", "TechSupport", COUNT(*) AS customers,
-       ROUND(100.0 * COUNT(*) FILTER (WHERE "Churn" = 'Yes') / NULLIF(COUNT(*), 0), 2) AS churn_rate_pct
-FROM telco.customers
-GROUP BY "InternetService", "OnlineSecurity", "TechSupport"
-ORDER BY churn_rate_pct DESC;
-
--- Prioritization proxy: monthly recurring charges of customers flagged by the LR model
-SELECT COUNT(*) AS flagged_customers,
-       ROUND(SUM("MonthlyCharges"), 2) AS estimated_monthly_charges_at_risk
-FROM telco.customer_predictions
-WHERE predicted_churn = 1;
-
--- At-risk charge exposure by contract
-SELECT "Contract", COUNT(*) AS flagged_customers,
-       ROUND(SUM("MonthlyCharges"), 2) AS estimated_monthly_charges_at_risk
+-- Flagged customers and monthly charges by contract, including the overall total
+SELECT COALESCE("Contract", 'All contracts') AS contract,
+       COUNT(*) AS flagged_customers,
+       COALESCE(SUM(estimated_monthly_charges_at_risk), 0) AS estimated_monthly_charges_at_risk
 FROM telco.customer_predictions
 WHERE predicted_churn = 1
-GROUP BY "Contract"
+GROUP BY ROLLUP ("Contract")
 ORDER BY estimated_monthly_charges_at_risk DESC;
-

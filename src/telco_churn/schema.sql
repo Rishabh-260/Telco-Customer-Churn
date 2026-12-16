@@ -1,6 +1,6 @@
 CREATE SCHEMA IF NOT EXISTS telco;
 
--- The Python loader refreshes these tables from cleaned source data and full-roster scores.
+-- Service attributes live in customers. Join on customerID for service-level risk.
 CREATE TABLE IF NOT EXISTS telco.customers (
     "customerID" TEXT PRIMARY KEY,
     gender TEXT,

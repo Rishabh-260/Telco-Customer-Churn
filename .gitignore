@@ -1,16 +1,18 @@
 __pycache__/
 *.py[cod]
 .venv/
+*.egg-info/
+build/
+dist/
 .env
 .pytest_cache/
+.ruff_cache/
 mlruns/
-artifacts/
-data/raw/*
-!data/raw/.gitkeep
-data/processed/*
-!data/processed/.gitkeep
-reports/generated/*
-!reports/generated/.gitkeep
+mlartifacts/
+mlflow.db*
+data/raw/
+data/processed/
+reports/generated/
 **/.pbi/localSettings.json
 **/.pbi/cache.abf
 

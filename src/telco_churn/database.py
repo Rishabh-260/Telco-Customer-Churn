@@ -1,24 +1,34 @@
-from __future__ import annotations
-
 import os
-from pathlib import Path
+from importlib.resources import files
 
 import pandas as pd
-from sqlalchemy import create_engine, text
+
+from .data import SERVICE_COLUMNS
 
 
-def load_to_postgres(customers: pd.DataFrame, predictions: pd.DataFrame, url: str | None = None) -> None:
-    """Replace project-owned customer and scoring tables in PostgreSQL."""
-    connection_url = url or os.getenv("TELCO_DATABASE_URL")
-    if not connection_url:
-        raise ValueError("Set TELCO_DATABASE_URL or pass a database URL to load PostgreSQL tables")
-    engine = create_engine(connection_url)
-    schema_file = Path(__file__).resolve().parents[2] / "sql" / "01_schema.sql"
-    statements = [part.strip() for part in schema_file.read_text(encoding="utf-8").split(";") if part.strip()]
-    with engine.begin() as connection:
-        for statement in statements:
-            connection.execute(text(statement))
-        connection.execute(text("TRUNCATE TABLE telco.customer_predictions, telco.customers"))
-    customers.to_sql("customers", engine, schema="telco", if_exists="append", index=False, chunksize=1000)
-    predictions.to_sql("customer_predictions", engine, schema="telco", if_exists="append", index=False, chunksize=1000)
+def load_to_postgres(customers: pd.DataFrame, predictions: pd.DataFrame) -> None:
+    """Refresh both project tables together, rolling back either failure."""
+    url = os.getenv("TELCO_DATABASE_URL")
+    if not url:
+        raise ValueError("Set TELCO_DATABASE_URL before using --load-postgres")
 
+    try:
+        from sqlalchemy import create_engine
+
+        engine = create_engine(url)
+    except ImportError as exc:
+        raise ImportError('Install PostgreSQL support with pip install -e ".[postgres]"') from exc
+
+    schema = files("telco_churn").joinpath("schema.sql").read_text(encoding="utf-8")
+    # Service fields are already stored in telco.customers.
+    scores = predictions.drop(columns=SERVICE_COLUMNS)
+    try:
+        with engine.begin() as connection:
+            connection.exec_driver_sql(schema)
+            connection.exec_driver_sql("TRUNCATE telco.customer_predictions, telco.customers")
+            for table, rows in [("customers", customers), ("customer_predictions", scores)]:
+                rows.to_sql(
+                    table, connection, schema="telco", if_exists="append", index=False, chunksize=1000
+                )
+    finally:
+        engine.dispose()
